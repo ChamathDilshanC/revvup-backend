@@ -114,8 +114,4 @@ def validate_rental_identity(
     if age < min_age_years:
         return False, f"You must be at least {min_age_years} years old to rent"
 
-    nic = normalize_nic(nic_no)
-    if not nic_matches_dob(nic, date_of_birth):
-        return False, "NIC number does not match the date of birth on the card"
-
     return True, ""
