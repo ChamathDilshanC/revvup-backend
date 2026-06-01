@@ -23,6 +23,13 @@ def _profile_from_row(row: dict) -> Profile:
     return Profile.model_validate(row)
 
 
+def _normalized(value: str | None) -> str | None:
+    if value is None:
+        return None
+    clean = value.strip()
+    return clean.lower() if clean else None
+
+
 @router.post("/register", response_model=AuthResponse, status_code=201)
 async def register(body: RegisterRequest):
     """Register a client or a bike showroom owner."""
@@ -34,6 +41,34 @@ async def register(body: RegisterRequest):
         raise bad_request("showroom_name is required for showroom owners", field="showroom_name")
 
     db = get_supabase()
+    if is_owner:
+        normalized_phone = _normalized(body.phone)
+        normalized_showroom_name = _normalized(body.showroom_name)
+        owner_rows = db.rest_select(
+            PROFILES,
+            columns="id, role, phone, showroom_name",
+            filters={"role": "eq.showroom_owner"},
+        )
+        duplicate_owner = next(
+            (
+                row
+                for row in owner_rows
+                if (
+                    normalized_phone
+                    and _normalized(row.get("phone")) == normalized_phone
+                )
+                or (
+                    normalized_showroom_name
+                    and _normalized(row.get("showroom_name")) == normalized_showroom_name
+                )
+            ),
+            None,
+        )
+        if duplicate_owner:
+            raise conflict(
+                "A showroom owner account already exists for this showroom or phone number.",
+                code="OWNER_ALREADY_EXISTS",
+            )
 
     try:
         created = db.auth_admin_create_user(
