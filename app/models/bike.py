@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from pydantic import BaseModel
 
 
@@ -16,11 +18,15 @@ class BikeSummary(BaseModel):
     showroom_phone: str | None = None
     showroom_latitude: float | None = None
     showroom_longitude: float | None = None
+    showroom_province: str | None = None
     is_available: bool = True
     is_rentable: bool = False
     rent_per_day: float | None = None
     rent_per_hour: float | None = None
     security_deposit: float | None = None
+    is_rented_out: bool = False
+    rental_status: str | None = None
+    rental_return_at: datetime | None = None
 
 
 class BikeDetail(BikeSummary):

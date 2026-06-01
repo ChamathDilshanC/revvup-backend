@@ -8,6 +8,7 @@ from fastapi.responses import HTMLResponse
 from app.core.config import get_settings
 from app.core.email import build_owner_approval_email, result_page, send_email
 from app.core.exceptions import bad_request, conflict, forbidden, internal_error, unauthorized
+from app.core.sri_lanka_provinces import infer_province_from_address, normalize_province
 from app.core.security import get_current_profile, require_active_owner
 from app.core.supabase_client import get_supabase, get_supabase_as_user, get_supabase_auth
 from app.core.supabase_http import SupabaseHTTPError
@@ -99,6 +100,10 @@ async def register(body: RegisterRequest):
     status = "pending" if is_owner else "active"
     token = str(uuid.uuid4()) if is_owner else None
 
+    showroom_province = None
+    if is_owner and body.showroom_address:
+        showroom_province = infer_province_from_address(body.showroom_address)
+
     profile_row = {
         "id": user_id,
         "email": body.email,
@@ -107,6 +112,7 @@ async def register(body: RegisterRequest):
         "status": status,
         "showroom_name": body.showroom_name,
         "showroom_address": body.showroom_address,
+        "showroom_province": showroom_province,
         "phone": body.phone,
         "confirmation_token": token,
     }
@@ -218,6 +224,19 @@ async def update_me(body: ProfileUpdateRequest, owner: dict = Depends(require_ac
         raise bad_request("latitude must be between -90 and 90", field="latitude")
     if body.longitude is not None and not (-180 <= body.longitude <= 180):
         raise bad_request("longitude must be between -180 and 180", field="longitude")
+
+    if body.showroom_province is not None:
+        normalized = normalize_province(body.showroom_province)
+        if not normalized:
+            raise bad_request(
+                "showroom_province must be a valid Sri Lanka province name",
+                field="showroom_province",
+            )
+        payload["showroom_province"] = normalized
+    elif body.showroom_address is not None:
+        inferred = infer_province_from_address(body.showroom_address)
+        if inferred:
+            payload["showroom_province"] = inferred
 
     db = get_supabase()
     rows = db.rest_update(PROFILES, {"id": f"eq.{owner['id']}"}, payload)

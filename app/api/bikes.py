@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from app.core.config import get_settings
 from app.core.exceptions import not_found
 from app.core.security import require_active_owner
+from app.core.rental_logic import apply_active_rental_fields
 from app.core.supabase_client import get_supabase, get_supabase_for_writes
 from app.core.supabase_http import SupabaseHTTPError, SupabaseRest
 from app.models.bike import BikeCreate, BikeDetail, BikeSummary, BikeUpdate
@@ -18,7 +19,7 @@ ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp"}
 logger = logging.getLogger("revvup.bikes")
 
 _PROFILE_SELECT_WITH_MAP = (
-    "id, showroom_name, showroom_address, phone, full_name, latitude, longitude"
+    "id, showroom_name, showroom_address, showroom_province, phone, full_name, latitude, longitude"
 )
 _PROFILE_SELECT_BASE = "id, showroom_name, showroom_address, phone, full_name"
 
@@ -93,6 +94,7 @@ def _attach_showroom_info(rows: list[dict]) -> list[dict]:
             item["showroom_phone"] = None
         item["showroom_latitude"] = prof.get("latitude")
         item["showroom_longitude"] = prof.get("longitude")
+        item["showroom_province"] = prof.get("showroom_province")
         enriched.append(item)
     return enriched
 
@@ -113,6 +115,8 @@ def _normalize_bike_row(row: dict) -> dict:
         item["is_available"] = True
     if "is_rentable" in item:
         item["is_rentable"] = bool(item["is_rentable"])
+    if "is_rented_out" in item:
+        item["is_rented_out"] = bool(item["is_rented_out"])
     for key in ("rent_per_day", "rent_per_hour", "security_deposit"):
         if item.get(key) is not None:
             item[key] = float(item[key])
@@ -127,11 +131,18 @@ def _to_detail(row: dict) -> BikeDetail:
     return BikeDetail.model_validate(_normalize_bike_row(row))
 
 
+def _enrich_bike_rows(rows: list[dict]) -> list[dict]:
+    if not rows:
+        return rows
+    db = get_supabase()
+    return apply_active_rental_fields(_attach_showroom_info(rows), db)
+
+
 @router.get("", response_model=list[BikeSummary])
 async def list_bikes():
     db = get_supabase()
     rows = db.rest_select(TABLE, order="created_at.desc")
-    return [_to_summary(row) for row in _attach_showroom_info(rows)]
+    return [_to_summary(row) for row in _enrich_bike_rows(rows)]
 
 
 @router.get("/mine", response_model=list[BikeSummary])
@@ -139,7 +150,7 @@ async def list_my_bikes(owner: dict = Depends(require_active_owner)):
     db = get_supabase()
     filters = None if owner.get("role") == "admin" else {"owner_id": f"eq.{owner['id']}"}
     rows = db.rest_select(TABLE, filters=filters, order="created_at.desc")
-    return [_to_summary(row) for row in _attach_showroom_info(rows)]
+    return [_to_summary(row) for row in _enrich_bike_rows(rows)]
 
 
 @router.get("/{bike_id}", response_model=BikeDetail)
@@ -149,7 +160,7 @@ async def get_bike(bike_id: str):
     rows = db.rest_select(TABLE, filters={"id": f"eq.{bike_id}"}, limit=1)
     if not rows:
         raise HTTPException(status_code=404, detail="Bike not found")
-    row = _attach_showroom_info(rows)[0]
+    row = _enrich_bike_rows(rows)[0]
     return _to_detail(row)
 
 

@@ -17,6 +17,8 @@ DEFAULT_RENT_PER_DAY_LKR = 15_000.0
 DEFAULT_RENT_PER_HOUR_LKR = 1_500.0
 DEFAULT_SECURITY_DEPOSIT_LKR = 5_000.0
 HOURLY_THRESHOLD_HOURS = 24.0
+ACTIVE_RENTAL_STATUSES = ("PENDING_PICKUP", "ACTIVE")
+_RENTAL_STATUS_PRIORITY = {"ACTIVE": 0, "PENDING_PICKUP": 1}
 
 
 def _parse_dt(value: datetime) -> datetime:
@@ -60,6 +62,18 @@ def calculate_quote(
 
     if bike_row.get("is_available") is False:
         raise HTTPException(status_code=400, detail="This bike is not available for rent right now")
+
+    if bike_row.get("is_rented_out"):
+        status = bike_row.get("rental_status") or "ACTIVE"
+        if status == RentalBookingStatus.PENDING_PICKUP.value:
+            raise HTTPException(
+                status_code=400,
+                detail="This bike is reserved — pickup is pending at the showroom",
+            )
+        raise HTTPException(
+            status_code=400,
+            detail="This bike is currently rented out until the active rental ends",
+        )
 
     per_day, per_hour, deposit = _bike_rental_rates(bike_row)
     duration_hours = (ret - pickup).total_seconds() / 3600.0
@@ -210,3 +224,47 @@ def build_invoice(
         currency=quote.currency,
         status=status,
     )
+
+
+def fetch_active_rentals_for_bikes(db, bike_ids: list[str]) -> dict[str, dict]:
+    """Map bike_id -> open booking row (PENDING_PICKUP or ACTIVE)."""
+    if not bike_ids:
+        return {}
+    try:
+        rows = db.rest_select(
+            "rental_bookings",
+            columns="bike_id,status,return_at,pickup_at",
+            filters={
+                "bike_id": f"in.({','.join(bike_ids)})",
+                "status": "in.(PENDING_PICKUP,ACTIVE)",
+            },
+        )
+    except Exception:
+        return {}
+
+    by_bike: dict[str, dict] = {}
+    for row in rows:
+        bid = str(row["bike_id"])
+        existing = by_bike.get(bid)
+        row_status = row.get("status") or ""
+        if not existing:
+            by_bike[bid] = row
+            continue
+        existing_status = existing.get("status") or ""
+        if _RENTAL_STATUS_PRIORITY.get(row_status, 9) < _RENTAL_STATUS_PRIORITY.get(
+            existing_status, 9
+        ):
+            by_bike[bid] = row
+    return by_bike
+
+
+def apply_active_rental_fields(rows: list[dict], db) -> list[dict]:
+    bike_ids = [str(r["id"]) for r in rows if r.get("id")]
+    active = fetch_active_rentals_for_bikes(db, bike_ids)
+    for row in rows:
+        bid = str(row["id"])
+        block = active.get(bid)
+        row["is_rented_out"] = block is not None
+        row["rental_status"] = block.get("status") if block else None
+        row["rental_return_at"] = block.get("return_at") if block else None
+    return rows

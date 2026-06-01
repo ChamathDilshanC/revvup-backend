@@ -30,6 +30,7 @@ class Profile(BaseModel):
     status: Status = "active"
     showroom_name: str | None = None
     showroom_address: str | None = None
+    showroom_province: str | None = None
     phone: str | None = None
     latitude: float | None = None
     longitude: float | None = None
@@ -41,6 +42,7 @@ class ProfileUpdateRequest(BaseModel):
     full_name: str | None = None
     showroom_name: str | None = None
     showroom_address: str | None = None
+    showroom_province: str | None = None
     phone: str | None = None
     latitude: float | None = None
     longitude: float | None = None

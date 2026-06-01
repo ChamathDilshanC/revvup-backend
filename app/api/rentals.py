@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from app.api.bikes import _attach_showroom_info, _ensure_bike_uuid
 from app.core.rental_logic import (
+    apply_active_rental_fields,
     build_invoice,
     build_qr_payload,
     calculate_quote,
@@ -41,7 +42,8 @@ def _fetch_bike(bike_id: str) -> dict:
     rows = db.rest_select(BIKES, filters={"id": f"eq.{bike_id}"}, limit=1)
     if not rows:
         raise HTTPException(status_code=404, detail="Bike not found")
-    return _attach_showroom_info(rows)[0]
+    bike = _attach_showroom_info(rows)[0]
+    return apply_active_rental_fields([bike], db)[0]
 
 
 def _row_to_detail(row: dict, bike_row: dict | None = None) -> RentalBookingDetail:
