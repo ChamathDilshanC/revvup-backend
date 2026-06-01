@@ -11,7 +11,14 @@ from app.core.exceptions import bad_request, conflict, forbidden, internal_error
 from app.core.security import get_current_profile, require_active_owner
 from app.core.supabase_client import get_supabase, get_supabase_as_user, get_supabase_auth
 from app.core.supabase_http import SupabaseHTTPError
-from app.models.user import AuthResponse, LoginRequest, Profile, ProfileUpdateRequest, RegisterRequest
+from app.models.user import (
+    AuthResponse,
+    LoginRequest,
+    OwnerApplicationStatusResponse,
+    Profile,
+    ProfileUpdateRequest,
+    RegisterRequest,
+)
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -151,6 +158,22 @@ async def register(body: RegisterRequest):
         profile=profile,
         message="Welcome to RevvUp!",
     )
+
+
+@router.get("/owner-application-status", response_model=OwnerApplicationStatusResponse)
+async def owner_application_status(email: str = Query(..., min_length=3)):
+    """Public status check for a pending showroom owner application."""
+    db = get_supabase()
+    normalized = email.strip().lower()
+    rows = db.rest_select(
+        PROFILES,
+        columns="status",
+        filters={"email": f"ilike.{normalized}", "role": "eq.showroom_owner"},
+        limit=1,
+    )
+    if not rows:
+        return OwnerApplicationStatusResponse(status="none")
+    return OwnerApplicationStatusResponse(status=rows[0]["status"])
 
 
 @router.post("/login", response_model=AuthResponse)

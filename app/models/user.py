@@ -53,3 +53,7 @@ class AuthResponse(BaseModel):
     profile: Profile
     # Human-readable hint for the frontend (e.g. pending approval).
     message: str | None = None
+
+
+class OwnerApplicationStatusResponse(BaseModel):
+    status: Literal["none", "pending", "active", "rejected"]
