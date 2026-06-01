@@ -17,6 +17,10 @@ class BikeSummary(BaseModel):
     showroom_latitude: float | None = None
     showroom_longitude: float | None = None
     is_available: bool = True
+    is_rentable: bool = False
+    rent_per_day: float | None = None
+    rent_per_hour: float | None = None
+    security_deposit: float | None = None
 
 
 class BikeDetail(BikeSummary):
@@ -37,6 +41,10 @@ class BikeCreate(BaseModel):
     horsepower: int | None = None
     year: int | None = None
     is_available: bool = True
+    is_rentable: bool = False
+    rent_per_day: float | None = None
+    rent_per_hour: float | None = None
+    security_deposit: float | None = None
 
 
 class BikeUpdate(BaseModel):
@@ -52,3 +60,7 @@ class BikeUpdate(BaseModel):
     horsepower: int | None = None
     year: int | None = None
     is_available: bool | None = None
+    is_rentable: bool | None = None
+    rent_per_day: float | None = None
+    rent_per_hour: float | None = None
+    security_deposit: float | None = None

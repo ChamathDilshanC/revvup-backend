@@ -111,6 +111,11 @@ def _normalize_bike_row(row: dict) -> dict:
         item["is_available"] = bool(item["is_available"])
     else:
         item["is_available"] = True
+    if "is_rentable" in item:
+        item["is_rentable"] = bool(item["is_rentable"])
+    for key in ("rent_per_day", "rent_per_hour", "security_deposit"):
+        if item.get(key) is not None:
+            item[key] = float(item[key])
     return item
 
 

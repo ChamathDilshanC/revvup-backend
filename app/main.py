@@ -4,7 +4,7 @@ import os
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import admin, auth, bikes
+from app.api import admin, auth, bikes, rentals
 from app.core.config import get_settings
 from app.core.handlers import register_exception_handlers, request_id_middleware
 from app.core.supabase_client import get_supabase
@@ -36,6 +36,7 @@ app.add_middleware(
 app.include_router(bikes.router, prefix="/api/v1")
 app.include_router(auth.router, prefix="/api/v1")
 app.include_router(admin.router, prefix="/api/v1")
+app.include_router(rentals.router, prefix="/api/v1")
 
 _API_VERSION = "1.0.0"
 
