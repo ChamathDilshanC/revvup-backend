@@ -7,7 +7,7 @@ import io
 import json
 import math
 import uuid
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from fastapi import HTTPException
 
@@ -95,6 +95,55 @@ def calculate_quote(
     )
 
 
+def _parse_row_dt(value: datetime | str | None) -> datetime | None:
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return _parse_dt(value)
+    try:
+        text = str(value).replace("Z", "+00:00")
+        return _parse_dt(datetime.fromisoformat(text))
+    except (ValueError, TypeError):
+        return None
+
+
+def compute_rent_timing(row: dict, *, now: datetime | None = None) -> dict:
+    """Elapsed / remaining seconds for live rental UI."""
+    now = now or datetime.now(timezone.utc)
+    status = row.get("status")
+    started = _parse_row_dt(row.get("rent_started_at"))
+    ended = _parse_row_dt(row.get("rent_ended_at"))
+    scheduled_return = _parse_row_dt(row.get("return_at"))
+
+    elapsed_seconds = 0
+    is_live = False
+    overtime_seconds = 0
+    remaining_seconds: int | None = None
+
+    if status == RentalBookingStatus.ACTIVE.value and started:
+        is_live = True
+        elapsed_seconds = max(0, int((now - started).total_seconds()))
+        if scheduled_return:
+            remaining_seconds = int((scheduled_return - now).total_seconds())
+            if remaining_seconds < 0:
+                overtime_seconds = -remaining_seconds
+                remaining_seconds = 0
+    elif status == RentalBookingStatus.COMPLETED.value and started and ended:
+        elapsed_seconds = max(0, int((ended - started).total_seconds()))
+    elif status == RentalBookingStatus.PENDING_PICKUP.value:
+        elapsed_seconds = 0
+
+    return {
+        "rent_started_at": started,
+        "rent_ended_at": ended,
+        "elapsed_seconds": elapsed_seconds,
+        "is_live": is_live,
+        "overtime_seconds": overtime_seconds,
+        "remaining_seconds": remaining_seconds,
+        "scheduled_return_at": scheduled_return,
+    }
+
+
 def build_qr_payload(booking_id: str, status: RentalBookingStatus, bike_id: str, owner_id: str) -> dict:
     return {
         "bookingId": booking_id,
@@ -128,6 +177,8 @@ def build_invoice(
     customer_name: str,
     phone: str,
     license_no: str,
+    nic_no: str | None = None,
+    date_of_birth: date | None = None,
     showroom_address: str | None,
     status: RentalBookingStatus,
     issued_at: datetime | None = None,
@@ -142,6 +193,8 @@ def build_invoice(
         issued_at=issued,
         customer_name=customer_name,
         phone=phone,
+        nic_no=nic_no,
+        date_of_birth=date_of_birth,
         license_no=license_no,
         bike_name=quote.bike_name,
         brand=quote.brand,
