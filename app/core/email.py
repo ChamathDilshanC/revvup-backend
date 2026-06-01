@@ -6,54 +6,26 @@ import ssl
 import urllib.error
 import urllib.request
 from email.message import EmailMessage
-from functools import lru_cache
-from pathlib import Path
 
 from app.core.config import get_settings
 
 logger = logging.getLogger("revvup.email")
-
-_LOGO_PATH = Path(__file__).resolve().parent.parent / "static" / "AppLogo.png"
 
 
 def _esc(value: str | None) -> str:
     return html.escape((value or "").strip() or "—")
 
 
-@lru_cache
-def _logo_data_uri() -> str:
-    try:
-        from app.core.email_logo_b64 import LOGO_PNG_BASE64
-
-        if LOGO_PNG_BASE64:
-            return f"data:image/png;base64,{LOGO_PNG_BASE64}"
-    except ImportError:
-        pass
-
-    if _LOGO_PATH.is_file():
-        import base64
-
-        encoded = base64.b64encode(_LOGO_PATH.read_bytes()).decode("ascii")
-        return f"data:image/png;base64,{encoded}"
-
-    return ""
-
-
 def _email_logo_block() -> str:
-    uri = _logo_data_uri()
-    if not uri:
-        return (
-            '<table role="presentation" width="100%" cellpadding="0" cellspacing="0">'
-            '<tr><td align="center" style="padding:0 0 24px;">'
-            '<span style="font-size:26px;font-weight:800;color:#E63946;letter-spacing:1px;">RevvUp</span>'
-            "</td></tr></table>"
-        )
-    return f"""\
+    # Keep the email body small to avoid Gmail clipping ("View entire message").
+    # Avoid embedding base64 logo images directly inside HTML.
+    return """\
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#FFFFFF">
   <tr>
     <td align="center" bgcolor="#FFFFFF" style="padding:28px 16px 20px;background-color:#FFFFFF;">
-      <img src="{uri}" alt="RevvUp" width="220" height="62"
-        style="display:block;max-width:220px;width:220px;height:auto;border:0;outline:none;" />
+      <span style="font-size:26px;font-weight:800;color:#E63946;letter-spacing:1px;font-family:Arial,Helvetica,sans-serif;">
+        RevvUp
+      </span>
     </td>
   </tr>
 </table>"""
