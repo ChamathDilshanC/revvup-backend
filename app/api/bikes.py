@@ -86,6 +86,11 @@ def _attach_showroom_info(rows: list[dict]) -> list[dict]:
         prof = by_id.get(item.get("owner_id"), {})
         item["showroom_name"] = prof.get("showroom_name") or prof.get("full_name")
         item["showroom_address"] = prof.get("showroom_address")
+        raw_phone = prof.get("phone")
+        if raw_phone is not None and str(raw_phone).strip():
+            item["showroom_phone"] = str(raw_phone).strip()
+        else:
+            item["showroom_phone"] = None
         item["showroom_latitude"] = prof.get("latitude")
         item["showroom_longitude"] = prof.get("longitude")
         enriched.append(item)
@@ -102,6 +107,10 @@ def _normalize_bike_row(row: dict) -> dict:
     for key in ("top_speed_mph", "weight_lbs", "engine_cc", "horsepower", "year"):
         if item.get(key) is not None:
             item[key] = int(round(float(item[key])))
+    if "is_available" in item:
+        item["is_available"] = bool(item["is_available"])
+    else:
+        item["is_available"] = True
     return item
 
 
